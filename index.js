@@ -1,67 +1,67 @@
-const config = require('./config');
+const { Telegraf } = require('telegraf');
+const { loadSettings } = require('./settings');
 const StaticNumbers = require('./StaticNumbers');
-const Telegraf = require('telegraf')
+const { buildInlineResults, MAX_RESULTS } = require('./inline');
 
-// replace the value below with the Telegram token you receive from @BotFather
-const token = config.botToken;
-const bot = new Telegraf(token);
-var staticCache = new StaticNumbers(); // Initialize Static numbers. 
+const HELP_MESSAGE = 'Bot programmed to be inline. Please start a message with @aczbot';
 
-var sendMessage = function(ctx, message) {
-  ctx.replyWithHTML(message);
-};
+function createBot({ botToken, contacts, logger = console }) {
+  const bot = new Telegraf(botToken);
 
-var sendHelp = function(ctx) {
-  var helpMessage = "Bot programmed to be inline. Please start a message with @aczbot";
-  sendMessage(ctx, helpMessage);
-};
+  bot.help(ctx => ctx.replyWithHTML(HELP_MESSAGE));
 
-bot.help((ctx) => sendHelp(ctx));
-
-bot.on('message', (msg) => {
-  console.log('Message Received');
-});
-
-bot.on("inline_query", async ctx => {
-  console.log(`Searching for ${ctx.inlineQuery.query}`);
-  var searchResults = staticCache.search(ctx.inlineQuery.query);
-  const result = [];
-  var resultsCounter = 0;
-
-  searchResults.some(function(value, index) {
-
-    resultsCounter ++;
-
-    if(resultsCounter >= 50) {
-      console.log('Only 50 records can be returned. Make your search string shorter')
-      return true;
-    }
-
-    var generateMessageText = function(eachObject) {
-      var returnString = "";
-      // TODO: Keep this formatted at cache time to avoid formatting at runtime
-      Object.keys(eachObject).map(function(key) {
-        returnString += key + ": " + eachObject[key] + "\n";
-      });
-
-      return returnString;
-    }
-    
-    result.push({
-        type: 'article',
-        title: value.Contact,
-        id: value.Contact,
-        input_message_content: {
-          message_text: generateMessageText(value)
-        }
-      }
-    );
+  bot.on('message', () => {
+    logger.log('Message received');
   });
 
-  // console.log(result);
-  ctx.answerInlineQuery(result, {
-    cache_time: 0,
+  bot.on('inline_query', async ctx => {
+    const matches = contacts.search(ctx.inlineQuery.query);
+    if (matches.length > MAX_RESULTS) {
+      logger.log(`${matches.length} matches, sending the first ${MAX_RESULTS}`);
+    }
+    await ctx.answerInlineQuery(buildInlineResults(matches), { cache_time: 0 });
   });
-});
 
-bot.launch();
+  bot.catch((err, ctx) => {
+    logger.error(`Error while handling ${ctx && ctx.updateType}: ${err.message}`);
+  });
+
+  return bot;
+}
+
+function main() {
+  let settings;
+  try {
+    settings = loadSettings();
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+
+  const contacts = new StaticNumbers({
+    url: settings.staticContentURL,
+    refreshMs: settings.refreshMinutes * 60 * 1000,
+  });
+  const bot = createBot({ botToken: settings.botToken, contacts });
+
+  const shutdown = signal => {
+    console.log(`Received ${signal}, stopping`);
+    contacts.stop();
+    bot.stop(signal);
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+
+  console.log('Starting the bot');
+  bot.launch().catch(err => {
+    console.error(`Bot stopped: ${err.message}`);
+    contacts.stop();
+    process.exit(1);
+  });
+}
+
+if (require.main === module) {
+  main();
+}
+
+module.exports = { createBot, HELP_MESSAGE };
