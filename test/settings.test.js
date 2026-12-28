@@ -3,14 +3,19 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
-const { loadSettings, DEFAULT_REFRESH_MINUTES } = require('../src/settings');
+const { loadSettings, parseIds, DEFAULT_REFRESH_MINUTES, DEFAULT_TIME_ZONE } = require('../src/settings');
 
 const NO_LEGACY = path.join(__dirname, 'does-not-exist.js');
 const LEGACY = path.join(__dirname, 'fixtures', 'legacy-config.js');
 
 test('reads settings from environment variables', () => {
   const s = loadSettings({ ACZ_BOT_TOKEN: 't', ACZ_SHEET_URL: 'https://x/y', ACZ_REFRESH_MINUTES: '10' }, NO_LEGACY);
-  assert.deepStrictEqual(s, { token: 't', sheetUrl: 'https://x/y', refreshMinutes: 10 });
+  assert.strictEqual(s.token, 't');
+  assert.strictEqual(s.sheetUrl, 'https://x/y');
+  assert.strictEqual(s.refreshMinutes, 10);
+  assert.deepStrictEqual(s.adminIds, []);
+  assert.strictEqual(s.timeZone, DEFAULT_TIME_ZONE);
+  assert.match(s.dataDir, /data$/);
 });
 
 test('uses the default refresh when it is unset or not a positive number', () => {
@@ -34,4 +39,23 @@ test('falls back to a legacy config.js, with environment variables winning', () 
   assert.strictEqual(s.token, 'legacy-token');
   assert.strictEqual(s.sheetUrl, 'https://example.com/legacy');
   assert.strictEqual(loadSettings({ ACZ_BOT_TOKEN: 'env-token' }, LEGACY).token, 'env-token');
+});
+
+test('reads admin user IDs, data folder and time zone', () => {
+  const s = loadSettings({
+    ACZ_BOT_TOKEN: 't',
+    ACZ_SHEET_URL: 'u',
+    ACZ_ADMIN_USER_ID: '1001, 2002',
+    ACZ_DATA_DIR: '/tmp/acz',
+    ACZ_TIME_ZONE: 'UTC',
+  }, NO_LEGACY);
+  assert.deepStrictEqual(s.adminIds, [1001, 2002]);
+  assert.strictEqual(s.dataDir, '/tmp/acz');
+  assert.strictEqual(s.timeZone, 'UTC');
+});
+
+test('parseIds keeps only whole numbers', () => {
+  assert.deepStrictEqual(parseIds(''), []);
+  assert.deepStrictEqual(parseIds(undefined), []);
+  assert.deepStrictEqual(parseIds('1001,abc, 2002 ,-5,3.5'), [1001, 2002]);
 });

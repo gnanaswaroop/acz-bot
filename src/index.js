@@ -1,9 +1,12 @@
 'use strict';
 
+const path = require('path');
 const { loadSettings } = require('./settings');
 const { ContactStore } = require('./contacts');
-const { createBot } = require('./bot');
+const { UsageTracker } = require('./usage');
+const { createBot, registerAdminCommands } = require('./bot');
 const { createLogger } = require('./logger');
+const { version } = require('../package.json');
 
 async function main() {
   const logger = createLogger();
@@ -22,23 +25,42 @@ async function main() {
     refreshMs: settings.refreshMinutes * 60 * 1000,
     logger,
   });
-  const bot = createBot({ token: settings.token, contacts, logger });
+  const usage = new UsageTracker({
+    file: path.join(settings.dataDir, 'usage.json'),
+    timeZone: settings.timeZone,
+    logger,
+  });
+  const bot = createBot({
+    token: settings.token,
+    contacts,
+    logger,
+    usage,
+    adminIds: settings.adminIds,
+    version,
+    timeZone: settings.timeZone,
+  });
 
+  const stopAll = () => {
+    contacts.stop();
+    usage.stop();
+  };
   const shutdown = signal => {
     logger.info(`Received ${signal}, stopping`);
-    contacts.stop();
+    stopAll();
     bot.stop(signal);
   };
   process.once('SIGINT', () => shutdown('SIGINT'));
   process.once('SIGTERM', () => shutdown('SIGTERM'));
 
   contacts.start();
-  logger.info('Starting the bot');
+  usage.start();
+  logger.info(`Starting ACZ Bot ${version}${settings.adminIds.length ? '' : ' (no admin set)'}`);
+  await registerAdminCommands(bot.telegram, settings.adminIds, logger);
   try {
     await bot.launch();
   } catch (err) {
     logger.error(`Bot stopped: ${err.message}`);
-    contacts.stop();
+    stopAll();
     process.exitCode = 1;
   }
 }

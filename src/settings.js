@@ -4,7 +4,18 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_REFRESH_MINUTES = 5;
+const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
 const LEGACY_CONFIG_PATH = path.join(__dirname, '..', 'config.js');
+const DEFAULT_DATA_DIR = path.join(__dirname, '..', 'data');
+
+/** Parses a comma-separated list of Telegram user IDs, ignoring anything else. */
+function parseIds(value) {
+  return String(value || '')
+    .split(',')
+    .map(part => part.trim())
+    .filter(part => /^\d+$/.test(part))
+    .map(Number);
+}
 
 /**
  * Reads settings from environment variables. For older setups, a git-ignored
@@ -27,7 +38,14 @@ function loadSettings(env = process.env, legacyConfigPath = LEGACY_CONFIG_PATH) 
     throw new Error(`Missing setting(s): ${missing.join(', ')}. Set them in .env.`);
   }
 
-  return { token, sheetUrl, refreshMinutes };
+  return {
+    token,
+    sheetUrl,
+    refreshMinutes,
+    adminIds: parseIds(env.ACZ_ADMIN_USER_ID),
+    dataDir: env.ACZ_DATA_DIR || DEFAULT_DATA_DIR,
+    timeZone: env.ACZ_TIME_ZONE || DEFAULT_TIME_ZONE,
+  };
 }
 
-module.exports = { loadSettings, DEFAULT_REFRESH_MINUTES };
+module.exports = { loadSettings, parseIds, DEFAULT_REFRESH_MINUTES, DEFAULT_TIME_ZONE, DEFAULT_DATA_DIR };
