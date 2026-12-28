@@ -1,6 +1,6 @@
 'use strict';
 
-const { fetchJson, parseRows } = require('./sheet');
+const { fetchSheetRows, parseRows } = require('./sheet');
 
 const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
 
@@ -10,7 +10,7 @@ const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
  * always scheduled.
  */
 class ContactStore {
-  constructor({ url, load = fetchJson, refreshMs = DEFAULT_REFRESH_MS, logger = console } = {}) {
+  constructor({ url, load = fetchSheetRows, refreshMs = DEFAULT_REFRESH_MS, logger = console } = {}) {
     this.url = url;
     this.load = load;
     this.refreshMs = refreshMs;
