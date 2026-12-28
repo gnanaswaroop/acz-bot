@@ -70,7 +70,7 @@ test('answers an inline query before the sheet loads with no results', async t =
   assert.deepStrictEqual(lines('error'), []);
 });
 
-test('answers matching contacts with cache_time 0 and logs who searched for what', async t => {
+test('answers matching contacts with the cache time and logs who searched for what', async t => {
   const { bot, contacts, calls, lines } = setup(t);
   contacts.contacts = parseRows([
     { Contact: 'Ravi Plumber', Phone: '111' },
@@ -78,12 +78,23 @@ test('answers matching contacts with cache_time 0 and logs who searched for what
   ]);
   await bot.handleUpdate(inlineUpdate('ravi'));
   const { payload } = calls[0];
-  assert.strictEqual(payload.cache_time, 0);
+  assert.strictEqual(payload.cache_time, 300);
+  assert.strictEqual(payload.is_personal, false);
   assert.strictEqual(payload.results.length, 1);
   assert.strictEqual(payload.results[0].title, 'Ravi Plumber');
-  assert.deepStrictEqual(lines('info'), [
-    `Search by Tester (@tester${STRANGER}, id ${STRANGER}): "ravi", 1 matches, sent 1`,
-  ]);
+  assert.strictEqual(lines('info').length, 1);
+  assert.match(lines('info')[0], new RegExp(
+    `^Search by Tester \\(@tester${STRANGER}, id ${STRANGER}\\): "ravi", 1 matches, sent 1 in \\d+ ms \\(Telegram \\d+ ms\\)$`,
+  ));
+});
+
+test('the inline cache time can be changed', async t => {
+  const calls = stubApi(t);
+  const logger = createLogger({ out: quietOut });
+  const bot = createBot({ token: '123:abc', contacts: new ContactStore({ logger }), logger, inlineCacheSeconds: 0 });
+  bot.botInfo = { id: 1, is_bot: true, first_name: 'ACZ', username: 'aczbot' };
+  await bot.handleUpdate(inlineUpdate('x'));
+  assert.strictEqual(calls[0].payload.cache_time, 0);
 });
 
 test('logs which contact a user picked', async t => {
@@ -135,7 +146,7 @@ test('sends at most 50 results and logs how many matched', async t => {
   contacts.contacts = parseRows(Array.from({ length: 60 }, (_, i) => ({ Contact: `Name ${i}` })));
   await bot.handleUpdate(inlineUpdate(''));
   assert.strictEqual(calls[0].payload.results.length, 50);
-  assert.match(lines('info')[0], /: "", 60 matches, sent 50$/);
+  assert.match(lines('info')[0], /: "", 60 matches, sent 50 in \d+ ms/);
 });
 
 test('an API failure is logged instead of crashing', async t => {

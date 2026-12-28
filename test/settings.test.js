@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
-const { loadSettings, parseIds, DEFAULT_REFRESH_MINUTES, DEFAULT_TIME_ZONE } = require('../src/settings');
+const { loadSettings, parseIds, DEFAULT_REFRESH_MINUTES, DEFAULT_TIME_ZONE, DEFAULT_INLINE_CACHE_SECONDS } = require('../src/settings');
 
 const NO_LEGACY = path.join(__dirname, 'does-not-exist.js');
 const LEGACY = path.join(__dirname, 'fixtures', 'legacy-config.js');
@@ -58,4 +58,14 @@ test('parseIds keeps only whole numbers', () => {
   assert.deepStrictEqual(parseIds(''), []);
   assert.deepStrictEqual(parseIds(undefined), []);
   assert.deepStrictEqual(parseIds('1001,abc, 2002 ,-5,3.5'), [1001, 2002]);
+});
+
+test('reads the inline cache time, keeping 0 and ignoring bad values', () => {
+  const base = { ACZ_BOT_TOKEN: 't', ACZ_SHEET_URL: 'u' };
+  assert.strictEqual(loadSettings(base, NO_LEGACY).inlineCacheSeconds, DEFAULT_INLINE_CACHE_SECONDS);
+  assert.strictEqual(DEFAULT_INLINE_CACHE_SECONDS, 300);
+  assert.strictEqual(loadSettings({ ...base, ACZ_INLINE_CACHE_SECONDS: '0' }, NO_LEGACY).inlineCacheSeconds, 0);
+  assert.strictEqual(loadSettings({ ...base, ACZ_INLINE_CACHE_SECONDS: '60' }, NO_LEGACY).inlineCacheSeconds, 60);
+  assert.strictEqual(loadSettings({ ...base, ACZ_INLINE_CACHE_SECONDS: '-5' }, NO_LEGACY).inlineCacheSeconds, 300);
+  assert.strictEqual(loadSettings({ ...base, ACZ_INLINE_CACHE_SECONDS: 'abc' }, NO_LEGACY).inlineCacheSeconds, 300);
 });

@@ -20,6 +20,7 @@ name that searches match. `ACZ_SHEET_URL` can be either:
 | `ACZ_SHEET_URL` | yes | Link to the contacts sheet (see above) |
 | `ACZ_REFRESH_MINUTES` | no | Minutes between sheet refreshes, default 5 |
 | `ACZ_ADMIN_USER_ID` | no | Numeric Telegram user ID of the admin (comma-separated for more). Blank turns admin commands off |
+| `ACZ_INLINE_CACHE_SECONDS` | no | Seconds Telegram may reuse an answer for the same search, default 300. `0` always asks the bot |
 | `ACZ_TIME_ZONE` | no | Time zone for daily counts and log times, default `Asia/Kolkata` |
 | `ACZ_DATA_DIR` | no | Where usage counts are saved, default `data/` (`/app/data` in Docker) |
 
