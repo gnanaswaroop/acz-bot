@@ -47,6 +47,7 @@ async function main() {
     adminIds: settings.adminIds,
     version,
     timeZone: settings.timeZone,
+    inlineCacheSeconds: settings.inlineCacheSeconds,
   });
   telegram = bot.telegram;
 

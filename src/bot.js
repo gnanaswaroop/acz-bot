@@ -1,7 +1,7 @@
 'use strict';
 
 const { Telegraf } = require('telegraf');
-const { buildInlineResults, MAX_RESULTS } = require('./inline');
+const { buildInlineResults } = require('./inline');
 const { statsMessage, syncMessage, logsMessage } = require('./admin');
 
 const HELP_MESSAGE = 'Bot programmed to be inline. Please start a message with @aczbot';
@@ -52,6 +52,7 @@ function createBot({
   version = 'unknown',
   startedAt = new Date(),
   timeZone = 'Asia/Kolkata',
+  inlineCacheSeconds = 300,
   telegrafOptions,
 } = {}) {
   const bot = new Telegraf(token, telegrafOptions);
@@ -68,12 +69,21 @@ function createBot({
   bot.start(sendHelp);
   bot.help(sendHelp);
 
+  // Telegram caches each answer for inlineCacheSeconds, so people typing the
+  // same text again get results straight from Telegram without waiting for
+  // this bot. The default matches the sheet's 5-minute reload.
   bot.on('inline_query', async ctx => {
+    const started = Date.now();
     const { query } = ctx.inlineQuery;
     const matches = contacts.search(query);
-    const sentCount = Math.min(matches.length, MAX_RESULTS);
-    logger.info(`Search by ${describeUser(ctx.from)}: ${quoteQuery(query)}, ${matches.length} matches, sent ${sentCount}`);
-    await ctx.answerInlineQuery(buildInlineResults(matches), { cache_time: 0 });
+    const results = buildInlineResults(matches);
+    const built = Date.now();
+    await ctx.answerInlineQuery(results, { cache_time: inlineCacheSeconds, is_personal: false });
+    const done = Date.now();
+    logger.info(
+      `Search by ${describeUser(ctx.from)}: ${quoteQuery(query)}, ${matches.length} matches, sent ${results.length}`
+      + ` in ${done - started} ms (Telegram ${done - built} ms)`,
+    );
   });
 
   bot.on('chosen_inline_result', ctx => {
