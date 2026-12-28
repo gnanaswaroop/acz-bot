@@ -2,17 +2,23 @@
   "name": "aczbot",
   "version": "1.1.0",
   "description": "ACZ Bot",
-  "main": "index.js",
+  "main": "src/index.js",
   "scripts": {
-    "start": "node index.js",
-    "test": "node --test test/*.test.js"
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js",
+    "lint": "eslint ."
+  },
+  "engines": {
+    "node": ">=18"
   },
   "author": "Swaroop",
   "license": "ISC",
   "dependencies": {
     "telegraf": "^4.16.3"
   },
-  "engines": {
-    "node": ">=18"
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0"
   }
 }
