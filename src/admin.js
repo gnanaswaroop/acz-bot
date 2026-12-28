@@ -48,6 +48,17 @@ function statsMessage({ usage, contacts, logger, version, startedAt, now = new D
   ].join('\n'));
 }
 
+/** The reply to "update", once the sheet sync it started has finished. */
+function syncMessage({ result, contacts, timeZone }) {
+  if (result.ok) {
+    return `Sheet synced. ${result.count} contacts, last updated ${formatTime(contacts.loadedAt, timeZone)}.`;
+  }
+  const kept = contacts.loadedAt
+    ? `Still using ${contacts.contacts.length} contacts from ${formatTime(contacts.loadedAt, timeZone)}.`
+    : 'No contacts are loaded yet.';
+  return clip(`Sheet sync failed: ${result.error}\n${kept}`);
+}
+
 /** The reply to "logs": recent warnings and errors first, then the latest lines. */
 function logsMessage({ logger, timeZone }) {
   const line = e => `${formatTime(e.at, timeZone)} [${e.level}] ${e.message}`;
@@ -62,4 +73,4 @@ function logsMessage({ logger, timeZone }) {
   ].join('\n'));
 }
 
-module.exports = { statsMessage, logsMessage, formatDuration, formatTime };
+module.exports = { statsMessage, syncMessage, logsMessage, formatDuration, formatTime };

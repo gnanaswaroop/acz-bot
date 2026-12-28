@@ -92,3 +92,46 @@ test('stop prevents further loads', async t => {
   assert.strictEqual(calls, after);
   assert.strictEqual(s.timer, null);
 });
+
+test('refresh reports how the load went', async t => {
+  let fail = false;
+  const { s } = store(t, {
+    load: async () => {
+      if (fail) throw new Error('down');
+      return ROWS;
+    },
+  });
+  assert.deepStrictEqual(await s.refresh(), { ok: true, count: 4, error: null });
+  assert.strictEqual(s.lastError, null);
+  fail = true;
+  assert.deepStrictEqual(await s.refresh(), { ok: false, count: 4, error: 'down' });
+  assert.strictEqual(s.lastError, 'down');
+});
+
+test('an empty sheet is reported as a failed refresh', async t => {
+  const { s } = store(t, { load: async () => [] });
+  const result = await s.refresh();
+  assert.strictEqual(result.ok, false);
+  assert.match(result.error, /No contacts found/);
+});
+
+test('refreshes asked for at the same time share one load', async t => {
+  let loads = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const { s } = store(t, {
+    load: async () => {
+      loads += 1;
+      await gate;
+      return ROWS;
+    },
+  });
+  const first = s.refresh();
+  const second = s.refresh();
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.strictEqual(loads, 1);
+  assert.deepStrictEqual(a, b);
+  await s.refresh();
+  assert.strictEqual(loads, 2, 'a later refresh loads again');
+});

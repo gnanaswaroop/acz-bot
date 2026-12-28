@@ -125,7 +125,7 @@ test('counts people and searches, but not as searches for commands', async t => 
   assert.deepStrictEqual(usage.summary().allTime, { users: 2, queries: 2 });
 });
 
-for (const word of ['stats', 'update', '/stats', '/update', 'Stats', '/stats@aczbot']) {
+for (const word of ['stats', '/stats', 'Stats', '/stats@aczbot']) {
   test(`admin "${word}" in a private chat gets the stats`, async t => {
     const { bot, calls } = setup(t);
     await bot.handleUpdate(inlineUpdate('x', STRANGER));
@@ -136,6 +136,50 @@ for (const word of ['stats', 'update', '/stats', '/update', 'Stats', '/stats@acz
     assert.match(reply.payload.text, /Today: 2 \/ 1/);
   });
 }
+
+for (const word of ['update', '/update', 'UPDATE']) {
+  test(`admin "${word}" reloads the sheet and replies once it has finished`, async t => {
+    const { bot, contacts, calls, lines } = setup(t);
+    let loads = 0;
+    contacts.load = async () => {
+      loads += 1;
+      return [{ Contact: 'Ravi', Phone: '1' }, { Contact: 'Asha', Phone: '2' }];
+    };
+    await bot.handleUpdate(textUpdate(word));
+    contacts.stop();
+    assert.strictEqual(loads, 1);
+    const replies = sent(calls);
+    assert.strictEqual(replies.length, 1);
+    assert.match(replies[0].payload.text, /^Sheet synced\. 2 contacts, last updated \d{2} \w{3}, \d{2}:\d{2}\.$/);
+    assert.ok(lines('info').includes('Sheet sync started by the admin'));
+  });
+}
+
+test('admin update reports a failed sync and keeps the old contacts', async t => {
+  const { bot, contacts, calls } = setup(t);
+  contacts.load = async () => [{ Contact: 'Ravi', Phone: '1' }];
+  await contacts.refresh();
+  contacts.load = async () => {
+    throw new Error('Unexpected status 500');
+  };
+  await bot.handleUpdate(textUpdate('/update'));
+  contacts.stop();
+  const text = sent(calls)[0].payload.text;
+  assert.match(text, /^Sheet sync failed: Unexpected status 500\nStill using 1 contacts from /);
+  assert.strictEqual(contacts.search('').length, 1);
+});
+
+test('a stranger sending update does not trigger a sync', async t => {
+  const { bot, contacts, calls } = setup(t);
+  let loads = 0;
+  contacts.load = async () => {
+    loads += 1;
+    return [];
+  };
+  await bot.handleUpdate(textUpdate('/update', { from: STRANGER }));
+  assert.strictEqual(loads, 0);
+  assert.deepStrictEqual(sent(calls), []);
+});
 
 for (const word of ['logs', '/logs']) {
   test(`admin "${word}" in a private chat gets recent problems and lines`, async t => {

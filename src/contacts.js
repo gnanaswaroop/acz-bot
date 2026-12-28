@@ -17,6 +17,8 @@ class ContactStore {
     this.logger = logger;
     this.contacts = [];
     this.loadedAt = null;
+    this.lastError = null;
+    this.inFlight = null;
     this.timer = null;
     this.stopped = false;
   }
@@ -31,18 +33,37 @@ class ContactStore {
     return this.refresh();
   }
 
-  async refresh() {
+  /**
+   * Loads the sheet now and resolves with { ok, count, error }. A refresh
+   * already in progress is shared rather than started twice.
+   */
+  refresh() {
+    if (!this.inFlight) {
+      this.inFlight = this.loadOnce().finally(() => {
+        this.inFlight = null;
+      });
+    }
+    return this.inFlight;
+  }
+
+  async loadOnce() {
     try {
       const contacts = parseRows(await this.load(this.url));
       if (contacts.length === 0) {
-        this.logger.warn('No contacts found in the sheet, keeping the previous list');
-      } else {
-        this.contacts = contacts;
-        this.loadedAt = new Date();
-        this.logger.info(`Loaded ${contacts.length} contacts`);
+        const error = 'No contacts found in the sheet, keeping the previous list';
+        this.lastError = error;
+        this.logger.warn(error);
+        return { ok: false, count: this.contacts.length, error };
       }
+      this.contacts = contacts;
+      this.loadedAt = new Date();
+      this.lastError = null;
+      this.logger.info(`Loaded ${contacts.length} contacts`);
+      return { ok: true, count: contacts.length, error: null };
     } catch (err) {
+      this.lastError = err.message;
       this.logger.error(`Could not load the contacts sheet: ${err.message}`);
+      return { ok: false, count: this.contacts.length, error: err.message };
     } finally {
       this.scheduleNext();
     }

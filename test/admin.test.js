@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { statsMessage, logsMessage, formatDuration } = require('../src/admin');
+const { statsMessage, syncMessage, logsMessage, formatDuration } = require('../src/admin');
 const { createLogger } = require('../src/logger');
 const { UsageTracker } = require('../src/usage');
 
@@ -65,4 +65,20 @@ test('logsMessage stays within Telegram\'s message limit', () => {
   const logger = createLogger({ out: quietOut });
   for (let i = 0; i < 30; i += 1) logger.error('x'.repeat(500));
   assert.ok(logsMessage({ logger, timeZone: 'UTC' }).length <= 4096);
+});
+
+test('syncMessage shows the count and last updated time, or the error', () => {
+  const contacts = { contacts: new Array(117), loadedAt: new Date('2026-12-28T04:27:00Z') };
+  assert.strictEqual(
+    syncMessage({ result: { ok: true, count: 117, error: null }, contacts, timeZone: 'Asia/Kolkata' }),
+    'Sheet synced. 117 contacts, last updated 28 Dec, 09:57.',
+  );
+  assert.strictEqual(
+    syncMessage({ result: { ok: false, count: 117, error: 'Timed out' }, contacts, timeZone: 'Asia/Kolkata' }),
+    'Sheet sync failed: Timed out\nStill using 117 contacts from 28 Dec, 09:57.',
+  );
+  assert.strictEqual(
+    syncMessage({ result: { ok: false, count: 0, error: 'down' }, contacts: { contacts: [], loadedAt: null }, timeZone: 'UTC' }),
+    'Sheet sync failed: down\nNo contacts are loaded yet.',
+  );
 });

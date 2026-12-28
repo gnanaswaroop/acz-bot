@@ -2,13 +2,13 @@
 
 const { Telegraf } = require('telegraf');
 const { buildInlineResults, MAX_RESULTS } = require('./inline');
-const { statsMessage, logsMessage } = require('./admin');
+const { statsMessage, syncMessage, logsMessage } = require('./admin');
 
 const HELP_MESSAGE = 'Bot programmed to be inline. Please start a message with @aczbot';
 const ADMIN_WORDS = /^\/?(stats|update|logs)(@\w+)?$/i;
 const ADMIN_COMMANDS = [
   { command: 'stats', description: 'How many people use the bot' },
-  { command: 'update', description: 'Same as /stats' },
+  { command: 'update', description: 'Reload the contacts sheet now' },
   { command: 'logs', description: 'Recent errors and log lines' },
 ];
 
@@ -17,9 +17,11 @@ const ADMIN_COMMANDS = [
  * and replies to /start and /help. Search text is never logged or stored.
  *
  * Admin words (stats, update, logs, with or without a leading slash) are
- * answered only in a private chat with a user listed in adminIds. Everywhere
- * else, and when no admin is set, the bot does not reply to them, and logs a
- * warning naming the user ID and chat type. They are never offered inline.
+ * answered only in a private chat with a user listed in adminIds: stats shows
+ * usage, update reloads the sheet and replies once that has finished, and
+ * logs shows recent log lines. Everywhere else, and when no admin is set, the
+ * bot does not reply to them, and logs a warning naming the user ID and chat
+ * type. They are never offered inline.
  */
 function createBot({
   token,
@@ -64,10 +66,13 @@ function createBot({
       return undefined;
     }
 
-    const text = word === 'logs'
-      ? logsMessage({ logger, timeZone })
-      : statsMessage({ usage, contacts, logger, version, startedAt, timeZone });
-    return ctx.reply(text);
+    if (word === 'logs') return ctx.reply(logsMessage({ logger, timeZone }));
+    if (word === 'update') {
+      logger.info('Sheet sync started by the admin');
+      const result = await contacts.refresh();
+      return ctx.reply(syncMessage({ result, contacts, timeZone }));
+    }
+    return ctx.reply(statsMessage({ usage, contacts, logger, version, startedAt, timeZone }));
   });
 
   // Any other private message from someone who isn't an admin is ignored,

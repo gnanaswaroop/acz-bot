@@ -35,8 +35,10 @@ data folder (a Docker volume), so they survive restarts.
 The admin set in `ACZ_ADMIN_USER_ID` can send these in a private chat with
 the bot, with or without the slash:
 
-- `stats` or `update`: version, uptime, contacts loaded, and people and
-  searches today, over 7 and 30 days, and all time.
+- `stats`: version, uptime, contacts loaded, and people and searches today,
+  over 7 and 30 days, and all time.
+- `update`: reloads the contacts sheet now, then replies with the contact
+  count and the last updated time, or the error if the reload failed.
 - `logs`: recent warnings and errors, then the latest log lines.
 
 The commands appear in the admin's command menu only. Anyone else, any group
