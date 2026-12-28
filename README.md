@@ -50,6 +50,14 @@ the bot, with or without the slash:
 - `logs`: recent warnings and errors, then the latest log lines, including
   who searched for what and which contact they picked.
 
+When a sheet reload (the automatic one every few minutes, or `update`)
+finds the data changed, each admin gets a private message with how many
+contacts were added, removed or changed, and their names. Nothing is sent
+when nothing changed. The last loaded list is kept in the data folder
+(`contacts-snapshot.json`), so changes made while the bot was stopped are
+noticed after a restart. Telegram only lets the bot message an admin who has
+started a chat with it; an admin it can't reach is logged as a warning.
+
 The commands appear in the admin's command menu only. Anyone else, any group
 chat, and any inline search gets no reply to them, and each refused attempt
 is logged as a warning with the sender's user ID. Other private messages from
@@ -97,10 +105,11 @@ Docker image builds, on every pull request.
 | --- | --- |
 | `src/index.js` | Entry point: loads settings, starts the contact store and the bot, stops cleanly on SIGINT and SIGTERM |
 | `src/bot.js` | Telegram handlers: inline search, `/start`, `/help` and the admin commands |
-| `src/contacts.js` | Keeps the contact list in memory and reloads it from the sheet on a timer |
+| `src/contacts.js` | Keeps the contact list in memory, reloads it from the sheet on a timer and notices changes |
 | `src/sheet.js` | Fetches the sheet (Google Sheets or plain JSON) and turns its rows into contacts |
 | `src/inline.js` | Builds Telegram inline results |
 | `src/settings.js` | Reads settings from the environment |
 | `src/logger.js` | Leveled log lines, with the most recent kept in memory for `logs` |
 | `src/usage.js` | Counts people and searches per day, saved to `usage.json` |
-| `src/admin.js` | Builds the `stats` and `logs` replies |
+| `src/admin.js` | Builds the `stats`, `update` and `logs` replies |
+| `src/changes.js` | Compares sheet loads and builds the change alert sent to admins |

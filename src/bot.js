@@ -132,4 +132,22 @@ async function registerAdminCommands(telegram, adminIds, logger) {
   }
 }
 
-module.exports = { createBot, registerAdminCommands, describeUser, quoteQuery, HELP_MESSAGE, ADMIN_WORDS, ADMIN_COMMANDS };
+/**
+ * Sends a private message to each admin. Telegram only allows this once the
+ * admin has started a chat with the bot, so failures are logged, not thrown.
+ * Resolves with how many messages were delivered.
+ */
+async function notifyAdmins(telegram, adminIds, text, logger) {
+  let delivered = 0;
+  for (const chatId of adminIds) {
+    try {
+      await telegram.sendMessage(chatId, text);
+      delivered += 1;
+    } catch (err) {
+      logger.warn(`Could not message admin ${chatId}: ${err.message}`);
+    }
+  }
+  return delivered;
+}
+
+module.exports = { createBot, registerAdminCommands, notifyAdmins, describeUser, quoteQuery, HELP_MESSAGE, ADMIN_WORDS, ADMIN_COMMANDS };
