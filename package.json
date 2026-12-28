@@ -1,6 +1,6 @@
 {
   "name": "aczbot",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "ACZ Bot",
   "main": "src/index.js",
   "scripts": {
