@@ -7,7 +7,7 @@ const { ContactStore } = require('../src/contacts');
 const { UsageTracker } = require('../src/usage');
 const { parseRows } = require('../src/sheet');
 const { createLogger } = require('../src/logger');
-const { createBot, registerAdminCommands, HELP_MESSAGE, ADMIN_COMMANDS } = require('../src/bot');
+const { createBot, registerAdminCommands, describeUser, quoteQuery, HELP_MESSAGE, ADMIN_COMMANDS } = require('../src/bot');
 
 const ADMIN = 1001;
 const STRANGER = 2002;
@@ -39,7 +39,7 @@ function setup(t, { failApi = false, adminIds = [ADMIN] } = {}) {
 }
 
 let nextId = 1;
-const user = id => ({ id, is_bot: false, first_name: 'Tester' });
+const user = id => ({ id, is_bot: false, first_name: 'Tester', username: `tester${id}` });
 const inlineUpdate = (query, from = STRANGER) => {
   nextId += 1;
   return { update_id: nextId, inline_query: { id: `q${nextId}`, from: user(from), query, offset: '' } };
@@ -70,8 +70,8 @@ test('answers an inline query before the sheet loads with no results', async t =
   assert.deepStrictEqual(lines('error'), []);
 });
 
-test('answers matching contacts with cache_time 0 and never logs the search text', async t => {
-  const { bot, contacts, calls, logger } = setup(t);
+test('answers matching contacts with cache_time 0 and logs who searched for what', async t => {
+  const { bot, contacts, calls, lines } = setup(t);
   contacts.contacts = parseRows([
     { Contact: 'Ravi Plumber', Phone: '111' },
     { Contact: 'Asha Electrician', Phone: '333' },
@@ -81,7 +81,44 @@ test('answers matching contacts with cache_time 0 and never logs the search text
   assert.strictEqual(payload.cache_time, 0);
   assert.strictEqual(payload.results.length, 1);
   assert.strictEqual(payload.results[0].title, 'Ravi Plumber');
-  assert.doesNotMatch(logger.recent().map(e => e.message).join('\n'), /ravi/i);
+  assert.deepStrictEqual(lines('info'), [
+    `Search by Tester (@tester${STRANGER}, id ${STRANGER}): "ravi", 1 matches, sent 1`,
+  ]);
+});
+
+test('logs which contact a user picked', async t => {
+  const { bot, contacts, lines } = setup(t);
+  contacts.contacts = parseRows([
+    { Contact: 'Ravi Plumber', Phone: '111' },
+    { Contact: 'Ravi Painter', Phone: '222' },
+  ]);
+  nextId += 1;
+  await bot.handleUpdate({
+    update_id: nextId,
+    chosen_inline_result: { result_id: '1', from: user(STRANGER), query: 'ravi' },
+  });
+  assert.deepStrictEqual(lines('info'), [
+    `Picked by Tester (@tester${STRANGER}, id ${STRANGER}): "Ravi Painter" from search "ravi"`,
+  ]);
+});
+
+test('a pick that no longer matches the sheet is still logged', async t => {
+  const { bot, lines } = setup(t);
+  nextId += 1;
+  await bot.handleUpdate({
+    update_id: nextId,
+    chosen_inline_result: { result_id: '7', from: user(STRANGER), query: 'gone' },
+  });
+  assert.match(lines('info')[0], /result 7 \(no longer in the sheet\) from search "gone"/);
+});
+
+test('describeUser and quoteQuery format log details', () => {
+  assert.strictEqual(describeUser({ id: 5, first_name: 'Asha', last_name: 'K', username: 'asha' }), 'Asha K (@asha, id 5)');
+  assert.strictEqual(describeUser({ id: 6, first_name: 'Ravi' }), 'Ravi (id 6)');
+  assert.strictEqual(describeUser(undefined), 'unknown user');
+  assert.strictEqual(quoteQuery('  two\nlines  '), '"two lines"');
+  assert.strictEqual(quoteQuery('x'.repeat(150)), `"${'x'.repeat(100)}..."`);
+  assert.strictEqual(quoteQuery(''), '""');
 });
 
 test('admin commands are never offered as inline results', async t => {
@@ -93,12 +130,12 @@ test('admin commands are never offered as inline results', async t => {
   assert.ok(calls.every(c => c.payload.results.length === 0));
 });
 
-test('logs when there are more than 50 matches and sends 50', async t => {
+test('sends at most 50 results and logs how many matched', async t => {
   const { bot, contacts, calls, lines } = setup(t);
   contacts.contacts = parseRows(Array.from({ length: 60 }, (_, i) => ({ Contact: `Name ${i}` })));
   await bot.handleUpdate(inlineUpdate(''));
   assert.strictEqual(calls[0].payload.results.length, 50);
-  assert.deepStrictEqual(lines('info'), ['60 matches, sending the first 50']);
+  assert.match(lines('info')[0], /: "", 60 matches, sent 50$/);
 });
 
 test('an API failure is logged instead of crashing', async t => {

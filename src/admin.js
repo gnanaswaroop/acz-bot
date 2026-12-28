@@ -1,7 +1,7 @@
 'use strict';
 
 const MAX_MESSAGE_LENGTH = 4096;
-const LOG_LINES = 15;
+const LOG_LINES = 20;
 const PROBLEM_LINES = 10;
 
 function formatDuration(ms) {
