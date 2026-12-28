@@ -4,7 +4,8 @@ const path = require('path');
 const { loadSettings } = require('./settings');
 const { ContactStore } = require('./contacts');
 const { UsageTracker } = require('./usage');
-const { createBot, registerAdminCommands } = require('./bot');
+const { createBot, registerAdminCommands, notifyAdmins } = require('./bot');
+const { changeMessage } = require('./changes');
 const { createLogger } = require('./logger');
 const { version } = require('../package.json');
 
@@ -20,10 +21,18 @@ async function main() {
     return;
   }
 
+  // Set once the bot exists, so change alerts can use its Telegram client.
+  let telegram = null;
   const contacts = new ContactStore({
     url: settings.sheetUrl,
     refreshMs: settings.refreshMinutes * 60 * 1000,
     logger,
+    snapshotFile: path.join(settings.dataDir, 'contacts-snapshot.json'),
+    onChange: async (diff, list) => {
+      if (!telegram || settings.adminIds.length === 0) return;
+      const sent = await notifyAdmins(telegram, settings.adminIds, changeMessage(diff, list.length), logger);
+      logger.info(`Change alert sent to ${sent} of ${settings.adminIds.length} admins`);
+    },
   });
   const usage = new UsageTracker({
     file: path.join(settings.dataDir, 'usage.json'),
@@ -39,6 +48,7 @@ async function main() {
     version,
     timeZone: settings.timeZone,
   });
+  telegram = bot.telegram;
 
   const stopAll = () => {
     contacts.stop();

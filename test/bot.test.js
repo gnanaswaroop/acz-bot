@@ -7,7 +7,7 @@ const { ContactStore } = require('../src/contacts');
 const { UsageTracker } = require('../src/usage');
 const { parseRows } = require('../src/sheet');
 const { createLogger } = require('../src/logger');
-const { createBot, registerAdminCommands, describeUser, quoteQuery, HELP_MESSAGE, ADMIN_COMMANDS } = require('../src/bot');
+const { createBot, registerAdminCommands, notifyAdmins, describeUser, quoteQuery, HELP_MESSAGE, ADMIN_COMMANDS } = require('../src/bot');
 
 const ADMIN = 1001;
 const STRANGER = 2002;
@@ -281,4 +281,32 @@ test('registerAdminCommands does nothing with no admin and logs failures', async
   assert.strictEqual(calls.length, 0);
   await registerAdminCommands(telegram, [ADMIN], logger);
   assert.match(logger.recentProblems()[0].message, /Could not add the admin command menu/);
+});
+
+test('notifyAdmins messages every admin and logs the ones it cannot reach', async t => {
+  const calls = [];
+  const original = Telegram.prototype.callApi;
+  Telegram.prototype.callApi = async function callApi(method, payload) {
+    calls.push({ method, payload });
+    if (payload.chat_id === STRANGER) throw new Error('403: Forbidden: bot can\'t initiate conversation with a user');
+    return true;
+  };
+  t.after(() => {
+    Telegram.prototype.callApi = original;
+  });
+  const logger = createLogger({ out: quietOut });
+  const delivered = await notifyAdmins(new Telegram('123:abc'), [ADMIN, STRANGER], 'Sheet changed', logger);
+  assert.strictEqual(delivered, 1);
+  assert.deepStrictEqual(calls.map(c => [c.method, c.payload.chat_id, c.payload.text]), [
+    ['sendMessage', ADMIN, 'Sheet changed'],
+    ['sendMessage', STRANGER, 'Sheet changed'],
+  ]);
+  assert.match(logger.recentProblems()[0].message, new RegExp(`Could not message admin ${STRANGER}: 403`));
+});
+
+test('admin commands work for each of several admins', async t => {
+  const { bot, calls } = setup(t, { adminIds: [ADMIN, 3003] });
+  await bot.handleUpdate(textUpdate('/stats', { from: ADMIN }));
+  await bot.handleUpdate(textUpdate('/stats', { from: 3003 }));
+  assert.deepStrictEqual(sent(calls).map(c => c.payload.chat_id), [ADMIN, 3003]);
 });

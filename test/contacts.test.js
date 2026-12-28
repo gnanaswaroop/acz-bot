@@ -135,3 +135,96 @@ test('refreshes asked for at the same time share one load', async t => {
   await s.refresh();
   assert.strictEqual(loads, 2, 'a later refresh loads again');
 });
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+function snapshotPath(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acz-snap-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return path.join(dir, 'data', 'contacts-snapshot.json');
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('calls onChange when a reload differs, and stays quiet otherwise', async t => {
+  let rows = ROWS;
+  const changes = [];
+  const { s } = store(t, { load: async () => rows, onChange: diff => changes.push(diff) });
+  await s.refresh();
+  await tick();
+  assert.deepStrictEqual(changes, [], 'first load has nothing to compare with');
+  await s.refresh();
+  await tick();
+  assert.deepStrictEqual(changes, [], 'same data');
+  rows = [...ROWS.slice(1), { Contact: 'New Person', Phone: '999' }];
+  await s.refresh();
+  await tick();
+  assert.deepStrictEqual(changes, [{ added: ['New Person'], removed: ['Ravi Plumber'], changed: [] }]);
+});
+
+test('a failed reload does not count as a change', async t => {
+  let fail = false;
+  const changes = [];
+  const { s } = store(t, {
+    load: async () => {
+      if (fail) throw new Error('down');
+      return ROWS;
+    },
+    onChange: diff => changes.push(diff),
+  });
+  await s.refresh();
+  fail = true;
+  await s.refresh();
+  await tick();
+  assert.deepStrictEqual(changes, []);
+});
+
+test('the snapshot lets changes made while stopped be noticed after a restart', async t => {
+  const snapshotFile = snapshotPath(t);
+  const first = store(t, { load: async () => ROWS, snapshotFile }).s;
+  await first.refresh();
+  first.stop();
+  assert.ok(fs.existsSync(snapshotFile));
+
+  const changes = [];
+  const updated = ROWS.map(r => (r.Contact === 'Asha Electrician' ? { ...r, Phone: '444' } : r));
+  const second = store(t, { load: async () => updated, snapshotFile, onChange: diff => changes.push(diff) }).s;
+  await second.refresh();
+  await tick();
+  assert.deepStrictEqual(changes, [{ added: [], removed: [], changed: ['Asha Electrician'] }]);
+
+  const third = store(t, { load: async () => updated, snapshotFile, onChange: diff => changes.push(diff) }).s;
+  await third.refresh();
+  await tick();
+  assert.strictEqual(changes.length, 1, 'no alert again after a restart with the same data');
+});
+
+test('a corrupt snapshot is logged and treated as no snapshot', async t => {
+  const snapshotFile = snapshotPath(t);
+  fs.mkdirSync(path.dirname(snapshotFile), { recursive: true });
+  fs.writeFileSync(snapshotFile, '{oops');
+  const changes = [];
+  const { s, logger } = store(t, { load: async () => ROWS, snapshotFile, onChange: diff => changes.push(diff) });
+  await s.refresh();
+  await tick();
+  assert.match(logger.lines.error[0], /Could not read the contacts snapshot/);
+  assert.deepStrictEqual(changes, []);
+});
+
+test('an onChange failure is logged, not thrown', async t => {
+  let rows = ROWS;
+  const { s, logger } = store(t, {
+    load: async () => rows,
+    onChange: async () => {
+      throw new Error('telegram down');
+    },
+  });
+  await s.refresh();
+  rows = ROWS.slice(1);
+  await s.refresh();
+  await tick();
+  await tick();
+  assert.ok(logger.lines.error.includes('Change alert failed: telegram down'));
+});
