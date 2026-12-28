@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t acz-bot .
+      - name: Image starts and stops cleanly without settings
+        run: |
+          set +e
+          out=$(docker run --rm acz-bot 2>&1)
+          code=$?
+          echo "$out"
+          test "$code" -eq 1 && echo "$out" | grep -q "Missing setting(s): ACZ_BOT_TOKEN, ACZ_SHEET_URL"

@@ -1,6 +1,4 @@
-combined.log
+node_modules/
+.env
 config.js
-node_modules/*
-.dockerignore
-Dockerfile
-package-lock.json
+combined.log

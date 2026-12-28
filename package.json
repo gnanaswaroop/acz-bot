@@ -1,14 +1,24 @@
 {
   "name": "aczbot",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "ACZ Bot",
-  "main": "index.js",
+  "main": "src/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js",
+    "lint": "eslint ."
+  },
+  "engines": {
+    "node": ">=18"
   },
   "author": "Swaroop",
   "license": "ISC",
   "dependencies": {
-    "telegraf": "^3.33.3"
+    "telegraf": "^4.16.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0"
   }
 }

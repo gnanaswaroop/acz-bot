@@ -1,0 +1,8 @@
+.git
+.github
+.env
+node_modules
+config.js
+test
+*.log
+eslint.config.js
